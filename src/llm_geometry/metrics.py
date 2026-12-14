@@ -6,19 +6,31 @@ from scipy.spatial.distance import pdist, squareform
 from scipy.stats import spearmanr
 
 
+def _center_scaled(x: np.ndarray) -> np.ndarray:
+    x = np.asarray(x, dtype=np.float64)
+    if x.ndim != 2 or not x.size or not np.isfinite(x).all():
+        raise ValueError("expected a nonempty finite matrix")
+    scale = np.max(np.abs(x))
+    if scale:
+        x = x / scale
+    return x - x.mean(axis=0, keepdims=True)
+
+
+def _normalized_energy(x: np.ndarray) -> np.ndarray:
+    singular = svdvals(_center_scaled(x))
+    if singular[0] == 0:
+        return np.full_like(singular, np.nan)
+    energy = np.square(singular / singular[0])
+    return energy / energy.sum()
+
+
 def participation_ratio(x: np.ndarray) -> float:
-    centered = x - x.mean(axis=0, keepdims=True)
-    cov = centered.T @ centered / max(centered.shape[0] - 1, 1)
-    vals = np.linalg.eigvalsh(cov)
-    vals = np.clip(vals, 1e-12, None)
-    return float((vals.sum() ** 2) / (np.square(vals).sum()))
+    energy = _normalized_energy(x)
+    return float(1 / np.square(energy).sum())
 
 
 def anisotropy(x: np.ndarray) -> float:
-    centered = x - x.mean(axis=0, keepdims=True)
-    svals = svdvals(centered)
-    energy = np.square(svals)
-    return float(energy[0] / np.clip(energy.sum(), 1e-12, None))
+    return float(_normalized_energy(x)[0])
 
 
 def linear_cka(x: np.ndarray, y: np.ndarray) -> float:

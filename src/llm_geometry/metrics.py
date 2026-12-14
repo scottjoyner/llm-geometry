@@ -34,13 +34,17 @@ def anisotropy(x: np.ndarray) -> float:
 
 
 def linear_cka(x: np.ndarray, y: np.ndarray) -> float:
-    x = x - x.mean(axis=0, keepdims=True)
-    y = y - y.mean(axis=0, keepdims=True)
-    hsic = np.linalg.norm(x.T @ y, ord="fro") ** 2
-    x_norm = np.linalg.norm(x.T @ x, ord="fro")
-    y_norm = np.linalg.norm(y.T @ y, ord="fro")
-    denom = np.clip(x_norm * y_norm, 1e-12, None)
-    return float(hsic / denom)
+    x, y = _center_scaled(x), _center_scaled(y)
+    if len(x) != len(y):
+        raise ValueError("paired matrices must have equal row counts")
+    if len(x) <= min(x.shape[1], y.shape[1]):
+        gx, gy = x @ x.T, y @ y.T
+        numerator = np.sum(gx * gy)
+        denominator = np.linalg.norm(gx) * np.linalg.norm(gy)
+    else:
+        numerator = np.linalg.norm(x.T @ y) ** 2
+        denominator = np.linalg.norm(x.T @ x) * np.linalg.norm(y.T @ y)
+    return float(np.clip(numerator / denominator, 0., 1.)) if denominator else float("nan")
 
 
 def rsa_spearman(x: np.ndarray, y: np.ndarray) -> float:

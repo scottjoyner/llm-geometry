@@ -1,7 +1,7 @@
 ﻿from __future__ import annotations
 
 import numpy as np
-from scipy.linalg import orthogonal_procrustes, svdvals
+from scipy.linalg import svdvals
 from scipy.spatial.distance import pdist, squareform
 from scipy.stats import spearmanr
 
@@ -81,27 +81,19 @@ def knn_overlap(x: np.ndarray, y: np.ndarray, k: int = 10) -> float:
 
 
 def procrustes_residual(x: np.ndarray, y: np.ndarray) -> float:
-    n = min(len(x), len(y))
+    x, y = _center_scaled(x), _center_scaled(y)
+    n = len(x)
+    if n != len(y):
+        raise ValueError("paired matrices must have equal row counts")
     if n <= 2:
         return float("nan")
-
-    x = x[:n]
-    y = y[:n]
-    x = x - x.mean(axis=0, keepdims=True)
-    y = y - y.mean(axis=0, keepdims=True)
-
-    d = min(x.shape[1], y.shape[1])
-    x = x[:, :d]
-    y = y[:, :d]
-
-    x_norm = np.linalg.norm(x)
-    y_norm = np.linalg.norm(y)
-    if x_norm < 1e-12 or y_norm < 1e-12:
+    x_norm, y_norm = np.linalg.norm(x), np.linalg.norm(y)
+    if not x_norm or not y_norm:
         return float("nan")
-
-    x = x / x_norm
-    y = y / y_norm
-
-    r, _ = orthogonal_procrustes(y, x)
-    y_aligned = y @ r
-    return float(np.linalg.norm(x - y_aligned, ord="fro") / np.sqrt(n))
+    x, y = x / x_norm, y / y_norm
+    # Zero-padding to a common feature space gives the same nuclear norm.
+    # Reduced QR avoids constructing a wide cross-covariance for wide inputs.
+    _, rx = np.linalg.qr(x.T, mode="reduced")
+    _, ry = np.linalg.qr(y.T, mode="reduced")
+    agreement = svdvals(rx @ ry.T).sum()
+    return float(np.sqrt(max(0., 2. - 2. * agreement) / n))

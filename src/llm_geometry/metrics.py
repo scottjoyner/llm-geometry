@@ -59,20 +59,25 @@ def cosine_distance_matrix(x: np.ndarray) -> np.ndarray:
 
 
 def knn_overlap(x: np.ndarray, y: np.ndarray, k: int = 10) -> float:
-    n = min(len(x), len(y))
+    if len(x) != len(y):
+        raise ValueError("paired matrices must have equal row counts")
+    if not isinstance(k, (int, np.integer)) or k < 1:
+        raise ValueError("k must be a positive integer")
+    n = len(x)
     if n <= 2:
         return float("nan")
-
     k = min(k, n - 1)
-    dx = cosine_distance_matrix(x[:n])
-    dy = cosine_distance_matrix(y[:n])
-
-    overlap_scores = []
+    dx, dy = cosine_distance_matrix(x), cosine_distance_matrix(y)
+    if not np.isfinite(dx).all() or not np.isfinite(dy).all():
+        return float("nan")
+    np.fill_diagonal(dx, np.inf)
+    np.fill_diagonal(dy, np.inf)
+    scores = []
     for i in range(n):
-        nx = set(np.argsort(dx[i])[1 : k + 1].tolist())
-        ny = set(np.argsort(dy[i])[1 : k + 1].tolist())
-        overlap_scores.append(len(nx.intersection(ny)) / max(len(nx.union(ny)), 1))
-    return float(np.mean(overlap_scores))
+        nx = set(np.argsort(dx[i], kind="stable")[:k])
+        ny = set(np.argsort(dy[i], kind="stable")[:k])
+        scores.append(len(nx & ny) / len(nx | ny))
+    return float(np.mean(scores))
 
 
 def procrustes_residual(x: np.ndarray, y: np.ndarray) -> float:
